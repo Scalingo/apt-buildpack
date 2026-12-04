@@ -125,6 +125,21 @@ while IFS= read -r PACKAGE; do
   fi
 done < <(grep --invert-match -e "^\s*#" -e "^\s*$" -e "^:repo:" "${BUILD_DIR}/${APT_FILE_MANIFEST}")
 
+topic "Removing superseded .debs from the cache"
+declare -A newest_deb=()
+for DEB in "$APT_CACHE_DIR/archives/"*.deb; do
+  key="$(dpkg-deb -f "$DEB" Package):$(dpkg-deb -f "$DEB" Architecture)"
+  kept="${newest_deb[$key]:-}"
+  if [ -z "$kept" ]; then
+    newest_deb[$key]=$DEB
+  elif dpkg --compare-versions "$(dpkg-deb -f "$DEB" Version)" gt "$(dpkg-deb -f "$kept" Version)"; then
+    rm -f "$kept"
+    newest_deb[$key]=$DEB
+  else
+    rm -f "$DEB"
+  fi
+done
+
 mkdir -p "$BUILD_DIR/.apt"
 
 for DEB in "$APT_CACHE_DIR/archives/"*.deb; do
